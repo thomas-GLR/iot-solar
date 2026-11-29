@@ -8,6 +8,8 @@ import org.springframework.security.authorization.AuthorizationDeniedException
 import org.springframework.security.core.userdetails.UsernameNotFoundException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.bind.MissingServletRequestParameterException
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 
 data class ErrorResponse(
 	val status: Int,
@@ -19,6 +21,10 @@ data class ErrorResponse(
 class GlobalExceptionHandler {
 
 	private val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java)
+
+	@ExceptionHandler(MissingServletRequestParameterException::class, MethodArgumentTypeMismatchException::class)
+	fun handleInvalidParameter(ex: Exception): ResponseEntity<ErrorResponse> =
+		ResponseEntity.badRequest().body(ErrorResponse(400, "Bad Request", ex.message))
 
 	@ExceptionHandler(BadCredentialsException::class)
 	fun handleBadCredentials(ex: BadCredentialsException): ResponseEntity<ErrorResponse> {

@@ -9,6 +9,11 @@ import java.time.LocalDateTime
 
 @Repository
 interface TemperatureRepository : JpaRepository<Temperature, Long>, TemperatureRepositoryCriteria {
+	fun findByCollectionDateGreaterThanEqualAndCollectionDateLessThan(
+		startDate: LocalDateTime,
+		endDate: LocalDateTime
+	): List<Temperature>
+
 	fun findByCollectionDateBetween(
 		startDate: LocalDateTime,
 		endDate: LocalDateTime
