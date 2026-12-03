@@ -9,9 +9,7 @@ import org.exemple.iotsolarapi.resistanceStates.dao.repository.ResistanceStateRe
 import org.exemple.iotsolarapi.resistanceStates.interfaces.dto.CreateResistanceStateDto
 import org.exemple.iotsolarapi.resistanceStates.interfaces.dto.ResistanceStateDto
 import org.springframework.stereotype.Service
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import java.time.LocalDateTime.now
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.jvm.optionals.getOrElse
 
 @Service
@@ -21,8 +19,6 @@ class ResistanceStateService(
 	private val mqttClientHelper: MqttClientHelper,
 	private val resistanceAckNotifier: ResistanceAckNotifier
 ) {
-	private val emitters = CopyOnWriteArrayList<SseEmitter>()
-
 	private val TOPIC_RESISTANCE = "iotsolar/resistance"
 
 	fun getLastResistanceState(): ResistanceStateDto {

@@ -12,6 +12,7 @@ import org.exemple.iotsolarapi.temperatures.interfaces.dto.CreateTemperatureDto
 import org.exemple.iotsolarapi.temperatures.interfaces.dto.TemperatureDto
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
 import java.time.LocalDateTime.now
@@ -20,7 +21,8 @@ import java.time.LocalDateTime.now
 class TemperatureService(
 	val temperatureRepository: TemperatureRepository,
 	val temperatureDtoFactory: TemperatureDtoFactory,
-	val readingDeviceRepository: ReadingDeviceRepository
+	val readingDeviceRepository: ReadingDeviceRepository,
+	private val events: ApplicationEventPublisher
 ) {
 
 	private val logger: Logger = LoggerFactory.getLogger(TemperatureService::class.java)
@@ -143,6 +145,7 @@ class TemperatureService(
 	 *
 	 * @param createTemperatureDto dto to create the new temperature.
 	 */
+	@Transactional
 	fun createTemperature(createTemperatureDto: CreateTemperatureDto) {
 		val readingDeviceName = createTemperatureDto.sensorName
 
@@ -158,6 +161,7 @@ class TemperatureService(
 		)
 
 		temperatureRepository.save(temperature)
+		events.publishEvent(TemperatureCreated(readingDevice.name, temperature.value, temperature.collectionDate))
 	}
 
 	@Transactional
@@ -179,6 +183,7 @@ class TemperatureService(
 		)
 
 		temperatureRepository.save(temperature)
+		events.publishEvent(TemperatureCreated(readingDevice.name, temperature.value, temperature.collectionDate))
 	}
 
 	/**
