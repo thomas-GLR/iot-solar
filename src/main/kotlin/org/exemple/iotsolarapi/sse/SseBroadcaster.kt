@@ -34,11 +34,13 @@ class SseBroadcaster(
 	/**
 	 * Open a new connection.
 	 *
+	 * @param maxTimeout optional upper bound of the connection time, e.g. the remaining lifetime of the
+	 * client's access token: once it has expired the client must reconnect, and so prove it is still authorized.
 	 * @param initialEvent optional event sent to this subscriber only, right after it connects.
 	 * @return the emitter to return from the controller.
 	 */
-	fun subscribe(initialEvent: (() -> SseEventBuilder)? = null): SseEmitter {
-		val emitter = emitterFactory(timeout.toMillis())
+	fun subscribe(maxTimeout: Duration? = null, initialEvent: (() -> SseEventBuilder)? = null): SseEmitter {
+		val emitter = emitterFactory(connectionTimeout(maxTimeout).toMillis())
 		subscribers.add(emitter)
 		emitter.onCompletion { subscribers.remove(emitter) }
 		emitter.onTimeout {
@@ -96,6 +98,13 @@ class SseBroadcaster(
 		(executor as? DisposableBean)?.destroy()
 	}
 
+	private fun connectionTimeout(maxTimeout: Duration?): Duration {
+		if (maxTimeout == null) {
+			return timeout
+		}
+		return minOf(timeout, maxTimeout).coerceAtLeast(MIN_TIMEOUT)
+	}
+
 	private fun runAsync(task: () -> Unit) {
 		executor.execute {
 			try {
@@ -118,6 +127,7 @@ class SseBroadcaster(
 
 	companion object {
 		val DEFAULT_TIMEOUT: Duration = Duration.ofMinutes(10)
+		private val MIN_TIMEOUT: Duration = Duration.ofSeconds(1)
 
 		private const val HEARTBEAT = "heartbeat"
 		private const val QUEUE_CAPACITY = 100

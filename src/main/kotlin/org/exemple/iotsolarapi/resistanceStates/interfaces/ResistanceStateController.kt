@@ -4,6 +4,7 @@ import org.exemple.iotsolarapi.resistanceStates.interfaces.dto.CreateResistanceS
 import org.exemple.iotsolarapi.resistanceStates.interfaces.dto.ResistanceStateDto
 import org.exemple.iotsolarapi.resistanceStates.service.ResistanceAckNotifier
 import org.exemple.iotsolarapi.resistanceStates.service.ResistanceStateService
+import org.exemple.iotsolarapi.security.AccessTokenAuthentication
 import org.springframework.http.HttpStatus
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
@@ -28,5 +29,5 @@ class ResistanceStateController(
 	}
 
 	@GetMapping("/ack/stream")
-	fun streamAck(): SseEmitter = resistanceAckNotifier.subscribe()
+	fun streamAck(): SseEmitter = resistanceAckNotifier.subscribe(AccessTokenAuthentication.remainingLifetime())
 }

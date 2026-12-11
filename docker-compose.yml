@@ -27,6 +27,9 @@ services:
       # JWT
       SECRET_JWT_TOKEN: ${JWT_SECRET}
 
+      # Compte admin, créé au premier démarrage seulement
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD}
+
     volumes:
       - ./certs/ca.crt:/run/secrets/mqtt_ca_cert:ro
 

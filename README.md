@@ -39,11 +39,30 @@ delete from flyway_schema_history;
 ```
 
 ## Démarrer l'application pour la première fois
-Un utilisateur admin est créé par défaut avec le login et le mot de passe renseigné en variable d'environnement.
+Un utilisateur `admin` est créé au premier démarrage avec le mot de passe de la variable d'environnement `ADMIN_INITIAL_PASSWORD` (obligatoire, sans contrainte de longueur).
 Il est fortement conseillé de changer le mot de passe après la première connexion via la route `/users/me/password`.
 
 Il faudra par la suite créer un nouvel utilisateur. Toutes les routes de l'API sont avec le rôle ROLE_USER.
 Il faudra modifier le rôle de l'utilisateur créé pour qu'il puisse accéder à l'API via la route `/admin/users/{id}/promote`.
+
+## Authentification
+
+Le fonctionnement des jetons (accès + rafraîchissement) et le contrat pour l'application mobile sont décrits dans [docs/AUTH_CONTRACT.md](docs/AUTH_CONTRACT.md).
+
+En résumé :
+- jeton d'accès JWT de 15 minutes, à envoyer en `Authorization: Bearer <token>` ;
+- jeton de rafraîchissement opaque de 30 jours, **à usage unique** : chaque `/auth/refresh` en donne un nouveau, et réutiliser un ancien jeton ferme la session ;
+- session limitée à 90 jours depuis la connexion ;
+- un jeton absent, expiré ou révoqué renvoie **401** ; un rôle insuffisant renvoie **403**.
+
+### HTTPS et Cloudflare Tunnel
+
+En production, l'API est exposée sur Internet par un **Cloudflare Tunnel** : Cloudflare gère le HTTPS, et `cloudflared` transmet les requêtes à l'API (HTTP, port 8080) depuis une adresse locale. Aucun port n'a besoin d'être ouvert sur la box : **ne pas rediriger le port 8080 sur Internet**.
+
+- Le profil `prod` lit l'IP réelle du client dans l'en-tête `CF-Connecting-IP` (`server.tomcat.remoteip.remote-ip-header`). Tomcat ne fait confiance à cet en-tête que pour les requêtes venant d'une adresse privée (`cloudflared` sur le Raspberry ou dans Docker) : sans ça, tous les utilisateurs auraient l'IP de `cloudflared`, et la limitation des tentatives de connexion les bloquerait tous ensemble.
+- En production, l'application mobile passe **uniquement** par l'adresse Cloudflare (`https://`). L'accès en `http://...:8080` (en clair) est réservé à l'environnement de développement local (profil `dev`).
+- Le port 8080 n'a donc pas besoin d'être joignable depuis le réseau local en production. Recommandé dans `docker-compose.yml` : `"127.0.0.1:8080:8080"` si `cloudflared` tourne directement sur le Raspberry, ou supprimer `ports` et mettre `cloudflared` dans le réseau `app-network` s'il tourne dans Docker. Un appareil du réseau local ne peut alors ni lire le trafic, ni envoyer un faux `CF-Connecting-IP`.
+- Optionnel : une règle de *rate limiting* Cloudflare (WAF) sur `/auth/login` ajoute une protection avant même d'atteindre le Raspberry.
 
 ## Mettre en place mqtt avec mosquitto et docker pour le local
 
@@ -142,8 +161,14 @@ MQTT_PORT=
 MQTT_USER=
 MQTT_PASSWORD=
 
+# Clé de signature des jetons, au moins 256 bits en base64 : openssl rand -base64 64
 JWT_SECRET=
+
+# Mot de passe du compte admin, utilisé seulement au premier démarrage
+ADMIN_INITIAL_PASSWORD=
 ```
+
+Changer `JWT_SECRET` invalide tous les jetons d'accès en cours (les utilisateurs se reconnectent automatiquement avec leur jeton de rafraîchissement).
 Le fichier entrypoint.sh est utilisé pour ajouter le ca.crt dans le keystore de java au démarrage du container pour que l'application puisse communiquer avec mosquitto en SSL
 
 
@@ -204,6 +229,6 @@ Les utilisateurs authentifiés (rôles `ADMIN` ou `USER`) peuvent ouvrir `GET /t
 - À la connexion, un premier événement `last-temperatures` contient les dernières températures de chaque sonde : inutile d'appeler l'endpoint des dernières températures avant.
 - Ensuite, un événement `last-temperatures` est envoyé après chaque enregistrement de température (une fois la transaction validée). L'application peut alors rafraîchir l'endpoint d'évolution.
 - Un commentaire SSE `heartbeat` est envoyé toutes les 15 secondes pour garder la connexion ouverte.
-- La connexion est fermée par le serveur au bout de 10 minutes : le client doit se reconnecter. Les événements ne sont pas rejoués, mais l'événement initial redonne l'état courant.
+- La connexion est fermée par le serveur au bout de 10 minutes, ou plus tôt à l'expiration du jeton d'accès : le client doit se reconnecter (en rafraîchissant son jeton s'il reçoit 401). Les événements ne sont pas rejoués, mais l'événement initial redonne l'état courant.
 
 ⚠️ L'API `EventSource` des navigateurs ne permet pas d'envoyer l'en-tête `Authorization` : utiliser un client SSE qui le permet (par exemple OkHttp-sse sur Android).

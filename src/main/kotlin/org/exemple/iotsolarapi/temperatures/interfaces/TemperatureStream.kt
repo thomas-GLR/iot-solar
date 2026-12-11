@@ -11,6 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionalEventListener
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import java.time.Duration
 
 /**
  * Sends the latest temperatures to the SSE clients each time a temperature is saved.
@@ -28,8 +29,10 @@ class TemperatureStream internal constructor(
 
 	/**
 	 * Open a connection. The current latest temperatures are sent at once.
+	 *
+	 * @param maxTimeout the connection is closed after this time at most (remaining lifetime of the access token).
 	 */
-	fun subscribe(): SseEmitter = broadcaster.subscribe {
+	fun subscribe(maxTimeout: Duration? = null): SseEmitter = broadcaster.subscribe(maxTimeout) {
 		SseEmitter.event().name(LAST_TEMPERATURES_EVENT).data(temperatureService.getLastTemperatures())
 	}
 
