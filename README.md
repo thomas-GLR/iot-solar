@@ -196,3 +196,14 @@ Sur le raspberry pi, pull la nouvelle image (se connecter au repo si nécessaire
 docker compose pull
 docker compose up -d
 ```
+
+## Températures en temps réel (SSE)
+
+Les utilisateurs authentifiés (rôles `ADMIN` ou `USER`) peuvent ouvrir `GET /temperatures/stream` avec l'en-tête `Accept: text/event-stream` et leur en-tête `Authorization` habituel.
+
+- À la connexion, un premier événement `last-temperatures` contient les dernières températures de chaque sonde : inutile d'appeler l'endpoint des dernières températures avant.
+- Ensuite, un événement `last-temperatures` est envoyé après chaque enregistrement de température (une fois la transaction validée). L'application peut alors rafraîchir l'endpoint d'évolution.
+- Un commentaire SSE `heartbeat` est envoyé toutes les 15 secondes pour garder la connexion ouverte.
+- La connexion est fermée par le serveur au bout de 10 minutes : le client doit se reconnecter. Les événements ne sont pas rejoués, mais l'événement initial redonne l'état courant.
+
+⚠️ L'API `EventSource` des navigateurs ne permet pas d'envoyer l'en-tête `Authorization` : utiliser un client SSE qui le permet (par exemple OkHttp-sse sur Android).

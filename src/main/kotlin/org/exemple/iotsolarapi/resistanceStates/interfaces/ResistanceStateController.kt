@@ -28,9 +28,5 @@ class ResistanceStateController(
 	}
 
 	@GetMapping("/ack/stream")
-	fun streamAck(): SseEmitter {
-		val emitter = SseEmitter(10 * 60_000L) // timeout  10 * 60s = 10 minutes
-		resistanceAckNotifier.addEmitter(emitter)
-		return emitter
-	}
+	fun streamAck(): SseEmitter = resistanceAckNotifier.subscribe()
 }
