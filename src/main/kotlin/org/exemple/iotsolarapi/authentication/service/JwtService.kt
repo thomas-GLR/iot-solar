@@ -1,91 +1,121 @@
 package org.exemple.iotsolarapi.authentication.service
 
-import io.jsonwebtoken.Claims
+import io.jsonwebtoken.JwtException
+import io.jsonwebtoken.JwtParser
 import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.io.Decoders
 import io.jsonwebtoken.security.Keys
-import org.springframework.beans.factory.annotation.Value
-import org.springframework.security.core.userdetails.UserDetails
+import org.exemple.iotsolarapi.authentication.config.JwtProperties
+import org.exemple.iotsolarapi.users.dao.model.User
 import org.springframework.stereotype.Service
-import java.security.Key
+import java.time.Clock
+import java.time.Instant
 import java.util.Date
+import java.util.UUID
 import javax.crypto.SecretKey
 
+/**
+ * The claims of a valid access token.
+ */
+data class AccessTokenClaims(
+	val username: String,
+	val tokenVersion: Int,
+	val expiresAt: Instant,
+	val tokenId: String
+)
 
+/**
+ * Issues and checks the access tokens: short-lived JWTs signed with HS256.
+ *
+ * Refresh tokens are not JWTs: see [RefreshTokenService].
+ */
 @Service
-class JwtService {
-	@Value("\${security.jwt.secret-key}")
-	private val secretKey: String? = null
+class JwtService(
+	private val properties: JwtProperties,
+	private val clock: Clock
+) {
+	private val signingKey: SecretKey = buildKey(properties.secretKey)
 
-	@Value("\${security.jwt.expiration-time}")
-	private val jwtExpiration: Long = 0
+	private val parser: JwtParser = Jwts.parser()
+		.verifyWith(signingKey)
+		.requireIssuer(properties.issuer)
+		.requireAudience(properties.audience)
+		.clockSkewSeconds(CLOCK_SKEW_SECONDS)
+		.clock { Date.from(clock.instant()) }
+		.build()
 
-	@Value("\${security.jwt.refresh-expiration-time}")
-	private val refreshExpiration: Long = 0
+	val accessTokenTtlSeconds: Long
+		get() = properties.accessTokenTtl.seconds
 
-	fun generateToken(username: String): String {
-		username
-		return createToken(username, jwtExpiration)
-	}
-
-	fun generateRefreshToken(username: String): String {
-		return createToken(username, refreshExpiration)
-	}
-
-	private fun createToken(username: String, expiration: Long): String {
-		val now = Date()
-		val expiryDate = Date(now.time + expiration)
+	fun generateAccessToken(user: User): String {
+		val now = clock.instant()
 
 		return Jwts.builder()
-			.claims()
-			.issuedAt(now)
-			.expiration(expiryDate)
-			.subject(username)
-			.and()
-			.signWith(getSignKey())
+			.header().type(JWT_HEADER_TYPE).and()
+			.id(UUID.randomUUID().toString())
+			.issuer(properties.issuer)
+			.audience().add(properties.audience).and()
+			.subject(user.username)
+			.issuedAt(Date.from(now))
+			.expiration(Date.from(now.plus(properties.accessTokenTtl)))
+			.claim(TYPE_CLAIM, ACCESS_TYPE)
+			.claim(VERSION_CLAIM, user.tokenVersion)
+			.signWith(signingKey, Jwts.SIG.HS256)
 			.compact()
 	}
 
-	private fun getSignKey(): SecretKey {
-		val keyBytes: ByteArray? = Decoders.BASE64.decode(secretKey)
-		return Keys.hmacShaKeyFor(keyBytes)
+	/**
+	 * @return the claims, or `null` when the token is not a valid, unexpired access token issued by this API.
+	 */
+	fun parseAccessToken(token: String): AccessTokenClaims? {
+		val claims = try {
+			parser.parseSignedClaims(token).payload
+		} catch (e: JwtException) {
+			return null
+		} catch (e: IllegalArgumentException) {
+			return null
+		}
+
+		if (claims[TYPE_CLAIM] != ACCESS_TYPE) {
+			return null
+		}
+
+		val username = claims.subject ?: return null
+		val version = (claims[VERSION_CLAIM] as? Number)?.toInt() ?: return null
+		val expiration = claims.expiration ?: return null
+		val tokenId = claims.id ?: return null
+
+		return AccessTokenClaims(username, version, expiration.toInstant(), tokenId)
 	}
 
-	fun extractUsername(token: String): String {
-		return extractClaim(token, Claims::getSubject)!!
-	}
+	companion object {
+		const val TYPE_CLAIM = "typ"
+		const val ACCESS_TYPE = "access"
+		const val VERSION_CLAIM = "ver"
 
-	fun extractExpiration(token: String): Date? {
-		return extractClaim(token, Claims::getExpiration)
-	}
+		private const val JWT_HEADER_TYPE = "JWT"
+		private const val CLOCK_SKEW_SECONDS = 30L
+		private const val MIN_KEY_BYTES = 32
 
-	fun <T> extractClaim(token: String, claimsResolver: (Claims) -> T): T {
-		val claims = extractAllClaims(token)
-		return claimsResolver(claims)
-	}
+		/**
+		 * Decode the key once, at startup: a missing or weak key stops the application instead of failing later.
+		 */
+		private fun buildKey(base64Secret: String): SecretKey {
+			check(base64Secret.isNotBlank()) {
+				"security.jwt.secret-key is empty: set SECRET_JWT_TOKEN (generate it with `openssl rand -base64 64`)"
+			}
 
-	private fun extractAllClaims(token: String): Claims {
-		return Jwts.parser()
-			.verifyWith(getSignKey())
-			.build()
-			.parseSignedClaims(token)
-			.getPayload()
-	}
+			val bytes = try {
+				Decoders.BASE64.decode(base64Secret.trim())
+			} catch (e: RuntimeException) {
+				throw IllegalStateException("security.jwt.secret-key is not valid base64", e)
+			}
 
-	private fun isTokenExpired(token: String): Boolean {
-		return extractExpiration(token)?.before(Date()) ?: true
-	}
+			check(bytes.size >= MIN_KEY_BYTES) {
+				"security.jwt.secret-key is too short: ${bytes.size * 8} bits, at least ${MIN_KEY_BYTES * 8} required"
+			}
 
-	fun validateToken(token: String, userDetails: UserDetails): Boolean {
-		val username = extractUsername(token)
-		return (username == userDetails.username && !isTokenExpired(token))
-	}
-
-	fun validateToken(token: String): Boolean {
-		return try {
-			!isTokenExpired(token)
-		} catch (e: Exception) {
-			false
+			return Keys.hmacShaKeyFor(bytes)
 		}
 	}
 }

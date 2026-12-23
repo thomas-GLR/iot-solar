@@ -44,6 +44,20 @@ class SseBroadcasterTest {
 	}
 
 	@Test
+	fun `the timeout is capped by the remaining lifetime of the access token`() {
+		givenEmitters(3)
+
+		broadcaster.subscribe(maxTimeout = Duration.ofMinutes(4))
+		broadcaster.subscribe(maxTimeout = Duration.ofMinutes(30))
+		broadcaster.subscribe(maxTimeout = Duration.ofSeconds(-5))
+
+		assertEquals(
+			listOf(Duration.ofMinutes(4), Duration.ofMinutes(10), Duration.ofSeconds(1)).map { it.toMillis() },
+			timeouts
+		)
+	}
+
+	@Test
 	fun `completion removes the subscriber`() {
 		val emitter = givenEmitters(1).single()
 		broadcaster.subscribe()
