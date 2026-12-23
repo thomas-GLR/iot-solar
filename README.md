@@ -186,7 +186,7 @@ echo "VOTRE_TOKEN" | docker login ghcr.io -u VOTRE_USERNAME --password-stdin
 ```
 Builder et push l'image sur le repo. Attention le username doit être en minuscule
 ``` bash
-docker buildx build --platform linux/arm64 -t ghcr.io/VOTRE_USERNAME/iot-solar-api:latest --push .
+docker buildx build --platform linux/arm64 -t ghcr.io/VOTRE_USERNAME/iot-solar:latest --push .
 ```
 Si c'est la première fois que buildx est utilisé il faut lancer la commande suivante
 ``` bash
@@ -214,7 +214,7 @@ docker-compose up -d
 
 Mettre à jour l'image sur le repo github
 ``` bash
-docker buildx build --platform linux/arm64 -t ghcr.io/VOTRE_USERNAME/iot-solar-api:latest --push .
+docker buildx build --platform linux/arm64 -t ghcr.io/VOTRE_USERNAME/iot-solar:latest --push .
 ```
 Sur le raspberry pi, pull la nouvelle image (se connecter au repo si nécessaire)
 ``` bash

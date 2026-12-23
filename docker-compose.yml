@@ -2,7 +2,7 @@ version: '3.8'
 
 services:
   iot-solar-api:
-    image: ghcr.io/thomas-glr/iot-solar-api:latest
+    image: ghcr.io/thomas-glr/iot-solar:latest
     build:
       context: .
       dockerfile: Dockerfile
