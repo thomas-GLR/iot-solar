@@ -43,16 +43,15 @@ class MqttConfiguration {
         val connectionType = if (this.hasSSL != null && this.hasSSL) this.SSL else this.TCP
 
         val brokerUrl = connectionType + this.brokerAddress + colon + this.port
-        val connectionOptions = MqttConnectOptions()
+        val connectionOptions = connectionOptions(this.userName, this.password!!)
 
         try {
-            val mqttClient: IMqttClient = MqttClient(brokerUrl, clientId, MemoryPersistence())
-
-            connectionOptions.isCleanSession = true
-            connectionOptions.password = this.password!!.toCharArray()
-            connectionOptions.userName = this.userName
+            val mqttClient = MqttClient(brokerUrl, clientId, MemoryPersistence())
 
             mqttClient.connect(connectionOptions)
+
+            // Sans limite, une publication ou une souscription pourrait bloquer indéfiniment
+            mqttClient.timeToWait = OPERATION_TIMEOUT_MS
 
             return mqttClient
         } catch (me: MqttException) {
@@ -60,5 +59,19 @@ class MqttConfiguration {
         }
 
         return null
+    }
+
+    companion object {
+        private const val OPERATION_TIMEOUT_MS = 10_000L
+        private const val MAX_RECONNECT_DELAY_MS = 30_000
+
+        fun connectionOptions(userName: String?, password: String) = MqttConnectOptions().apply {
+            isCleanSession = true
+            // Ne concerne que les pertes de connexion : un échec au démarrage reste bloquant
+            isAutomaticReconnect = true
+            maxReconnectDelay = MAX_RECONNECT_DELAY_MS
+            this.userName = userName
+            this.password = password.toCharArray()
+        }
     }
 }
